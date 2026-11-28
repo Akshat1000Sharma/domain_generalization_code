@@ -85,6 +85,12 @@ def versus_erm(tab):
 
 
 def main():
+    import argparse
+    import json
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--json", default=None)
+    args = ap.parse_args()
+    out = {"coverage": {}, "prob": {}, "board": []}
     tab = parse_tables(PUBLISHED)
     cells = comparisons(tab)
     print(f"{len(tab)} tables, {len(cells)} comparisons, {sum(len(c['g']) for c in cells)} held-out predictions\n")
@@ -96,9 +102,12 @@ def main():
         cv = [float(np.mean(cov[p][L])) for L in LEVELS]
         ce = np.mean([abs(c - L) for c, L in zip(cv, LEVELS)])
         w = np.median(width[p])
+        out["coverage"][p] = {"levels": list(LEVELS), "cov": cv, "ce": float(ce), "width": float(w)}
         print(f"{NAMES[p]:24s}" + "".join(f"{100 * c:7.1f}" for c in cv)
               + f"{ce:8.3f}{w:8.1f}" + (f"{brier[p]:8.3f}" if p in brier else ""))
     print(f"{NAMES['wins']:24s}" + " " * 44 + f"{brier['wins']:8.3f}")
+    out["prob"] = {p: [float(v) for v in prob[p]] for p in PROBS}
+    out["outcome"] = outcome.tolist()
     print("\nECE of P(gain > 0): " + ", ".join(f"{NAMES[p]} {ece(prob[p], outcome):.3f}" for p in PROBS))
 
     rows = versus_erm(tab)
@@ -113,6 +122,8 @@ def main():
     print(f"{'method':26s}{'gain':>7s}" + "".join(f"{x[:6]:>8s}" for x in order) + f"{'mean':>8s}")
     for k, pw, gain in board:
         name = k[1] + {"domainbed": "", "swad": " (SWAD)", "diwa_random": " (DiWA)"}[k[0]]
+        out["board"].append({"name": name, "gain": float(gain), "mean": float(pw),
+                             "per_dataset": [float(by[k][x]["pwin"]) for x in order]})
         print(f"{name:26s}{gain:+7.2f}" + "".join(f"{by[k][x]['pwin']:8.2f}" for x in order) + f"{pw:8.2f}")
     db = [pw for k, pw, _ in board if k[0] == "domainbed"]
     print(f"\n{sum(p < 0.5 for p in db)} of {len(db)} DomainBed algorithms have mean P(win) < 0.5")
@@ -120,6 +131,8 @@ def main():
     med_s = float(np.median([r["s"] for r in rows if r["proto"] == "domainbed"]))
     for D in (4, 6, 10, 20):
         print(f"gain needed for P(win) >= 0.9 with D = {D:2d}: {tq(0.8, D - 1) * math.sqrt(1 + 1 / D) * med_s:.2f} pp")
+    if args.json:
+        json.dump(out, open(args.json, "w"))
 
 
 # Per-domain test accuracy (%) and standard error over three trials, training-domain validation:
